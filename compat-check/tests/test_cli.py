@@ -156,3 +156,67 @@ def test_check_exits_cleanly_when_ollama_cannot_list_models():
     assert result.exit_code == 1, result.output
     assert "Could not list Ollama models" in result.output
     assert "Traceback" not in result.output
+
+
+def mock_ollama_with_capabilities(router, models):
+    router.get(f"{OLLAMA_URL}/api/version").respond(json={"version": "0.6.2"})
+    router.get(f"{OLLAMA_URL}/api/tags").respond(json={"models": models})
+    return router.post(f"{OLLAMA_URL}/api/chat").respond(
+        json={"message": {"role": "assistant", "content": ""}}
+    )
+
+
+def test_check_skips_embedding_models_when_testing_all():
+    with respx.mock(assert_all_called=False) as router:
+        mock_ollama_with_capabilities(
+            router,
+            [
+                {"name": "llama3.2:latest", "capabilities": ["completion"]},
+                {"name": "nomic-embed-text:latest", "capabilities": ["embedding"]},
+                {"name": "qwen2.5:latest", "capabilities": ["completion", "tools"]},
+            ],
+        )
+        result = runner.invoke(app, ["check", "--ollama-url", OLLAMA_URL, "--no-submit"])
+
+    assert result.exit_code == 0, result.output
+    assert "Skipping nomic-embed-text:latest" in result.output
+    assert "Running suite against nomic-embed-text:latest" not in result.output
+    assert result.output.count("Running suite against") == 2
+
+
+def test_check_tests_explicit_embedding_model():
+    with respx.mock(assert_all_called=False) as router:
+        mock_ollama_with_capabilities(
+            router,
+            [{"name": "nomic-embed-text:latest", "capabilities": ["embedding"]}],
+        )
+        result = runner.invoke(
+            app, ["check", "nomic-embed-text:latest", "--ollama-url", OLLAMA_URL, "--no-submit"]
+        )
+
+    assert result.exit_code == 0, result.output
+    assert "Running suite against nomic-embed-text:latest" in result.output
+    assert "Skipping" not in result.output
+
+
+def test_check_tests_models_when_capabilities_are_missing():
+    with respx.mock(assert_all_called=False) as router:
+        mock_ollama(router, ["old-ollama-model:latest"])
+        result = runner.invoke(app, ["check", "--ollama-url", OLLAMA_URL, "--no-submit"])
+
+    assert result.exit_code == 0, result.output
+    assert "Running suite against old-ollama-model:latest" in result.output
+    assert "Skipping" not in result.output
+
+
+def test_check_exits_cleanly_when_only_embedding_models_are_pulled():
+    with respx.mock(assert_all_called=False) as router:
+        chat = mock_ollama_with_capabilities(
+            router, [{"name": "nomic-embed-text:latest", "capabilities": ["embedding"]}]
+        )
+        result = runner.invoke(app, ["check", "--ollama-url", OLLAMA_URL, "--no-submit"])
+
+    assert result.exit_code == 0, result.output
+    assert "Skipping nomic-embed-text:latest" in result.output
+    assert "No chat-capable models found" in result.output
+    assert not chat.called

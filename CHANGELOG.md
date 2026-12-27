@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Changed
+- `caniollama check` without a model name skips models that Ollama reports without the `completion` capability (for example embedding models) and prints a line for each skipped model. Models named explicitly are still tested, and older Ollama versions without capability info behave as before.
 
 ## [0.1.8] - 2026-12-27
 ### Added

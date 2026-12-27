@@ -101,7 +101,15 @@ async def _check_async(
         if not discovered:
             console.print("[yellow]No locally pulled models found.[/]")
             raise typer.Exit(code=0)
-        targets = [(m.name, m.quantization) for m in discovered]
+        targets = []
+        for m in discovered:
+            if m.capabilities is not None and "completion" not in m.capabilities:
+                console.print(f"[dim]Skipping {m.name}: no completion capability.[/]")
+                continue
+            targets.append((m.name, m.quantization))
+        if not targets:
+            console.print("[yellow]No chat-capable models found.[/]")
+            raise typer.Exit(code=0)
 
     any_missing = False
     checked_suite_version = False

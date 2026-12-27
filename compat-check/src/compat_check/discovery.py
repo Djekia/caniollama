@@ -12,6 +12,7 @@ from compat_check.ollama_client import OllamaClient
 class DiscoveredModel:
     name: str            # e.g. "qwen2.5-coder:7b"
     quantization: str | None
+    capabilities: list[str] | None = None  # None when Ollama doesn't report them
 
 
 def _guess_quantization(model_tag: dict) -> str | None:
@@ -19,10 +20,21 @@ def _guess_quantization(model_tag: dict) -> str | None:
     return details.get("quantization_level")
 
 
+def _model_capabilities(model_tag: dict) -> list[str] | None:
+    capabilities = model_tag.get("capabilities")
+    if not isinstance(capabilities, list):
+        return None
+    return [item for item in capabilities if isinstance(item, str)]
+
+
 async def discover_models(client: OllamaClient) -> list[DiscoveredModel]:
     raw = await client.list_models()
     return [
-        DiscoveredModel(name=m["name"], quantization=_guess_quantization(m))
+        DiscoveredModel(
+            name=m["name"],
+            quantization=_guess_quantization(m),
+            capabilities=_model_capabilities(m),
+        )
         for m in raw
         if "name" in m
     ]
